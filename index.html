@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Blockchain Land Registry DApp</title>
+
+  <!-- Ethers.js -->
+  <script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.min.js"></script>
+
+  <style>
+    body { font-family: Arial; max-width: 900px; margin: auto; }
+    input, button { width: 100%; padding: 10px; margin: 6px 0; }
+    button { background: #0a7cff; color: white; border: none; cursor: pointer; }
+    hr { margin: 20px 0; }
+  </style>
+</head>
+<body>
+
+<h1>Land Registry DApp</h1>
+
+<button onclick="connectWallet()">🔗 Connect Wallet</button>
+<p id="walletAddress">Not connected</p>
+
+<hr>
+
+<h2>Owner Information</h2>
+<input id="ownerName" placeholder="Owner Name">
+<input id="cnic" placeholder="CNIC">
+<input id="ownerAddr" placeholder="Address">
+
+<h2>House Details</h2>
+<input id="rooms" placeholder="Rooms">
+<input id="kitchen" placeholder="Kitchens">
+<input id="bathrooms" placeholder="Bathrooms">
+<input id="garden" placeholder="Garden (Yes/No)">
+
+<hr>
+
+<h2>Land Registration</h2>
+<input id="landId" placeholder="Land ID">
+
+<button onclick="saveAndRegister()">💾 Save & Register</button>
+
+<!-- Firebase REST API + Blockchain -->
+<script>
+const projectId = "landregistry-a621f"; // Your Firebase Project ID
+const firestoreUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/lands`;
+
+let provider = null;
+let signer = null;
+let userAccount = null;
+
+// Blockchain config
+const contractAddress = "0xcBCd12eE912a38708ACFB9a7480308E3cEB6b5C7";
+const contractABI = [
+  {
+    "inputs":[
+      {"internalType":"uint256","name":"_id","type":"uint256"},
+      {"internalType":"string","name":"_dataHash","type":"string"}
+    ],
+    "name":"registerLand",
+    "outputs":[],
+    "stateMutability":"nonpayable",
+    "type":"function"
+  }
+];
+
+// MetaMask connection
+async function connectWallet() {
+  if (!window.ethereum) {
+    alert("MetaMask not detected. Use Chrome + MetaMask.");
+    return;
+  }
+  try {
+    const accounts = await ethereum.request({ method: "eth_requestAccounts" });
+    userAccount = accounts[0];
+    document.getElementById("walletAddress").innerText = "Connected: " + userAccount;
+    alert("Wallet connected successfully!");
+    provider = new ethers.providers.Web3Provider(window.ethereum);
+  } catch (err) {
+    console.error("Wallet connection failed", err);
+    alert("Wallet connection failed");
+  }
+}
+
+// Save data to Firebase via REST API
+async function saveToFirebase(data) {
+  const body = { fields: {} };
+  for (let key in data) {
+    body.fields[key] = { stringValue: data[key] || "" };
+  }
+
+  const res = await fetch(firestoreUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+
+  if (!res.ok) throw new Error("Firebase REST API error");
+  const json = await res.json();
+  return json.name.split("/").pop(); // Returns doc ID
+}
+
+// Save data + send blockchain transaction
+async function saveAndRegister() {
+  if (!userAccount) return alert("Connect wallet first.");
+
+  const landId = document.getElementById("landId").value.trim();
+  if (!landId) return alert("Land ID is required.");
+
+  const landData = {
+    wallet: userAccount,
+    name: document.getElementById("ownerName").value,
+    cnic: document.getElementById("cnic").value,
+    address: document.getElementById("ownerAddr").value,
+    rooms: document.getElementById("rooms").value,
+    kitchen: document.getElementById("kitchen").value,
+    bathrooms: document.getElementById("bathrooms").value,
+    garden: document.getElementById("garden").value
+  };
+
+  try {
+    // 1️⃣ Save to Firebase
+    const docId = await saveToFirebase(landData);
+    console.log("Firebase doc saved:", docId);
+
+    // 2️⃣ Blockchain transaction
+    signer = provider.getSigner();
+    const contract = new ethers.Contract(contractAddress, contractABI, signer);
+    const tx = await contract.registerLand(landId, docId);
+    await tx.wait();
+
+    alert("Land registered successfully!\nFirebase Doc ID: " + docId);
+
+    // Optional: clear form
+    document.querySelectorAll("input").forEach(i => i.value = "");
+
+  } catch (err) {
+    console.error("Error saving data or blockchain transaction:", err);
+    alert("Error saving data or blockchain transaction. Check console.");
+  }
+}
+</script>
+
+</body>
+</html>
