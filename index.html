@@ -37,19 +37,15 @@
 
 <h2>Land Registration</h2>
 <input id="landId" placeholder="Land ID">
-
 <button onclick="saveAndRegister()">💾 Save & Register</button>
 
-<!-- Firebase REST API + Blockchain -->
 <script>
-const projectId = "landregistry-a621f"; // Your Firebase Project ID
+/* =========================
+   CONFIGURATION
+========================= */
+const projectId = "landregistry-a621f"; // Firebase project ID
 const firestoreUrl = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/lands`;
 
-let provider = null;
-let signer = null;
-let userAccount = null;
-
-// Blockchain config
 const contractAddress = "0xcBCd12eE912a38708ACFB9a7480308E3cEB6b5C7";
 const contractABI = [
   {
@@ -64,7 +60,13 @@ const contractABI = [
   }
 ];
 
-// MetaMask connection
+let provider = null;
+let signer = null;
+let userAccount = null;
+
+/* =========================
+   METAMASK CONNECTION
+========================= */
 async function connectWallet() {
   if (!window.ethereum) {
     alert("MetaMask not detected. Use Chrome + MetaMask.");
@@ -74,15 +76,17 @@ async function connectWallet() {
     const accounts = await ethereum.request({ method: "eth_requestAccounts" });
     userAccount = accounts[0];
     document.getElementById("walletAddress").innerText = "Connected: " + userAccount;
-    alert("Wallet connected successfully!");
+    alert("✅ Wallet connected successfully!");
     provider = new ethers.providers.Web3Provider(window.ethereum);
   } catch (err) {
     console.error("Wallet connection failed", err);
-    alert("Wallet connection failed");
+    alert("❌ Wallet connection failed");
   }
 }
 
-// Save data to Firebase via REST API
+/* =========================
+   FIREBASE SAVE FUNCTION
+========================= */
 async function saveToFirebase(data) {
   const body = { fields: {} };
   for (let key in data) {
@@ -97,10 +101,12 @@ async function saveToFirebase(data) {
 
   if (!res.ok) throw new Error("Firebase REST API error");
   const json = await res.json();
-  return json.name.split("/").pop(); // Returns doc ID
+  return json.name.split("/").pop(); // return doc ID
 }
 
-// Save data + send blockchain transaction
+/* =========================
+   SAVE + REGISTER LAND
+========================= */
 async function saveAndRegister() {
   if (!userAccount) return alert("Connect wallet first.");
 
@@ -118,28 +124,36 @@ async function saveAndRegister() {
     garden: document.getElementById("garden").value
   };
 
-  try {
-    // 1️⃣ Save to Firebase
-    const docId = await saveToFirebase(landData);
-    console.log("Firebase doc saved:", docId);
+  let docId = "";
 
-    // 2️⃣ Blockchain transaction
+  // 1️⃣ Save to Firebase
+  try {
+    docId = await saveToFirebase(landData);
+    console.log("Firebase doc saved:", docId);
+    alert("✅ Data saved successfully to Firebase!");
+  } catch (err) {
+    console.error("Firebase save failed:", err);
+    alert("❌ Failed to save data to Firebase. Check console.");
+    return; // stop execution if Firebase fails
+  }
+
+  // 2️⃣ Blockchain transaction
+  try {
     signer = provider.getSigner();
     const contract = new ethers.Contract(contractAddress, contractABI, signer);
     const tx = await contract.registerLand(landId, docId);
     await tx.wait();
-
-    alert("Land registered successfully!\nFirebase Doc ID: " + docId);
-
-    // Optional: clear form
-    document.querySelectorAll("input").forEach(i => i.value = "");
-
+    alert("✅ Blockchain transaction successful!");
   } catch (err) {
-    console.error("Error saving data or blockchain transaction:", err);
-    alert("Error saving data or blockchain transaction. Check console.");
+    console.error("Blockchain transaction failed:", err);
+    alert("⚠️ Blockchain transaction failed, but Firebase save was successful.");
   }
+
+  // Clear form
+  document.querySelectorAll("input").forEach(i => i.value = "");
 }
 </script>
 
 </body>
 </html>
+
